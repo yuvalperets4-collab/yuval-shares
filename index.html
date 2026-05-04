@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ניתוח מניות — בינה עסקית | ד"ר שי צבאן</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg-body: #0f172a;
+            --bg-card: #1e293b;
+            --border-color: #334155;
+            --text-main: #f8fafc;
+            --text-secondary: #94a3b8;
+        }
+
+        body {
+            font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+            background-color: var(--bg-body);
+            color: var(--text-main);
+            margin: 0;
+            padding: 20px;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        h1 {
+            font-size: 1.8rem;
+            margin: 0;
+            color: var(--text-main);
+        }
+
+        .controls {
+            display: flex;
+            justify-content: center;
+            gap: 12px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+
+        input {
+            padding: 10px 16px;
+            border-radius: 6px;
+            border: 1px solid var(--border-color);
+            background-color: var(--bg-card);
+            color: var(--text-main);
+            font-size: 1rem;
+            outline: none;
+        }
+
+        input::placeholder {
+            color: var(--text-secondary);
+        }
+
+        button {
+            padding: 10px 20px;
+            border-radius: 6px;
+            border: none;
+            font-size: 1rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: opacity 0.2s;
+            color: white;
+        }
+
+        button:hover {
+            opacity: 0.9;
+        }
+
+        #analyzeBtn {
+            background-color: #3b82f6;
+        }
+
+        #csvBtn {
+            background-color: #4b5563;
+        }
+
+        #statusBar {
+            text-align: center;
+            min-height: 24px;
+            font-weight: 600;
+            margin-bottom: 20px;
+        }
+
+        #dashboard {
+            display: none;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .chart-container {
+            background-color: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 16px;
+            margin-bottom: 24px;
+        }
+
+        canvas {
+            height: 300px !important;
+            width: 100% !important;
+            display: block;
+        }
+
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+
+        .card {
+            background-color: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 16px;
+            text-align: center;
+        }
+
+        .card h3 {
+            margin: 0 0 8px 0;
+            font-size: 0.9rem;
+            color: var(--text-secondary);
+            font-weight: 500;
+        }
+
+        .card div {
+            font-size: 1.25rem;
+            font-weight: 700;
+        }
+
+        #signalBox {
+            background-color: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 24px;
+            text-align: center;
+            border-width: 2px;
+        }
+
+        #signalBadge {
+            display: inline-block;
+            font-size: 1.5rem;
+            font-weight: bold;
+            padding: 4px 16px;
+            border-radius: 4px;
+            margin-bottom: 12px;
+        }
+
+        #signalReason {
+            margin: 0;
+            font-size: 1.1rem;
+            color: var(--text-main);
+        }
+
+        @media (max-width: 640px) {
+            .controls {
+                flex-direction: column;
+            }
+            .controls > * {
+                width: 100%;
+                box-sizing: border-box;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>ניתוח מניות — בינה עסקית | ד"ר שי צבאן</h1>
+    </header>
+
+    <div class="controls">
+        <input type="text" id="symbolInput" placeholder="סמל מניה, למשל AAPL" dir="ltr">
+        <button id="analyzeBtn">נתח מניה</button>
+        <button id="csvBtn">⬇ ייצוא CSV</button>
+    </div>
+
+    <div id="statusBar"></div>
+
+    <div id="dashboard">
+        <div class="chart-container">
+            <canvas id="priceChart"></canvas>
+        </div>
+        
+        <div class="metrics-grid">
+            <div class="card">
+                <h3>מחיר נוכחי</h3>
+                <div id="valPrice" dir="ltr"></div>
+            </div>
+            <div class="card">
+                <h3>שינוי %</h3>
+                <div id="valChange" dir="ltr"></div>
+            </div>
+            <div class="card">
+                <h3>Beta</h3>
+                <div id="valBeta" dir="ltr"></div>
+            </div>
+            <div class="card">
+                <h3>CAPM Expected</h3>
+                <div id="valCapm" dir="ltr"></div>
+            </div>
+            <div class="card">
+                <h3>Alpha</h3>
+                <div id="valAlpha" dir="ltr"></div>
+            </div>
+            <div class="card">
+                <h3>Sharpe Ratio</h3>
+                <div id="valSharpe" dir="ltr"></div>
+            </div>
+        </div>
+
+        <div id="signalBox">
+            <div id="signalBadge" dir="ltr"></div>
+            <p id="signalReason"></p>
+        </div>
+    </div>
+
+    <script>
+        const GAS_URL = 'https://script.google.com/macros/s/AKfycbxTbWPfkMjv9C5Mi6z6yWQGpOQhJhIhvtXP0hGvM9Xspae8nhI62al55CZuebetXRMD/exec';
+        let currentChart = null;
+
+        function setStatus(msg, color) {
+            const statusEl = document.getElementById('statusBar');
+            statusEl.textContent = msg;
+            statusEl.style.color = color;
+        }
+
+        function showError(msg) {
+            setStatus(msg, '#ef4444');
+        }
+
+        function formatNumber(val, isCurrency, isPercentage) {
+            const num = Number(val);
+            if (isNaN(num)) return "-";
+            
+            if (isCurrency) {
+                return "$" + num.toFixed(2);
+            }
+            if (isPercentage) {
+                const pct = num * 100;
+                return (pct > 0 ? "+" : "") + pct.toFixed(2) + "%";
+            }
+            return num.toFixed(2);
+        }
+
+        async function analyze() {
+            const symbol = document.getElementById('symbolInput').value.trim().toUpperCase();
+            
+            if (!GAS_URL) {
+                alert("שגיאה: יש להזין את כתובת ה-GAS בתוך הקובץ. ראו הוראות בקובץ 2.");
+                return;
+            }
+            
+            if (!symbol) {
+                setStatus("אנא הזינו סמל מניה", "#f97316");
+                return;
+            }
+
+            setStatus(`טוען נתונים עבור ${symbol}...`, "#3b82f6");
+            document.getElementById('dashboard').style.display = "none";
+
+            try {
+                const res = await fetch(`${GAS_URL}?symbol=${symbol}&action=analyze`);
+                const data = await res.json();
+
+                if (data.error) {
+                    showError(data.message || "שגיאה בניתוח הנתונים");
+                    return;
+                }
+
+                populateDashboard(data);
+            } catch (e) {
+                showError("שגיאת רשת — ודאו שה-GAS URL תקין ושאתם מחוברים לאינטרנט.");
+            }
+        }
+
+        function populateDashboard(data) {
+            document.getElementById('valPrice').textContent = formatNumber(data.currentPrice, true, false);
+            
+            const changeEl = document.getElementById('valChange');
+            changeEl.textContent = formatNumber(data.change_pct, false, true);
+            changeEl.style.color = data.change_pct >= 0 ? '#22c55e' : '#ef4444';
+            
+            document.getElementById('valBeta').textContent = formatNumber(data.beta, false, false);
+            document.getElementById('valCapm').textContent = formatNumber(data.capm_expected, false, true);
+            document.getElementById('valAlpha').textContent = formatNumber(data.alpha, false, true);
+            document.getElementById('valSharpe').textContent = formatNumber(data.sharpe, false, false);
+
+            const signalBox = document.getElementById('signalBox');
+            const signalBadge = document.getElementById('signalBadge');
+            
+            signalBadge.textContent = data.signal;
+            document.getElementById('signalReason').textContent = data.signal_reason;
+
+            if (data.signal === "BUY") {
+                signalBadge.style.color = "#22c55e";
+                signalBox.style.backgroundColor = "rgba(34,197,94,.12)";
+                signalBox.style.borderColor = "rgba(34,197,94,.3)";
+            } else if (data.signal === "SELL") {
+                signalBadge.style.color = "#ef4444";
+                signalBox.style.backgroundColor = "rgba(239,68,68,.12)";
+                signalBox.style.borderColor = "rgba(239,68,68,.3)";
+            } else {
+                signalBadge.style.color = "#eab308";
+                signalBox.style.backgroundColor = "rgba(234,179,8,.12)";
+                signalBox.style.borderColor = "rgba(234,179,8,.3)";
+            }
+
+            renderChart(data.history);
+
+            document.getElementById('dashboard').style.display = "block";
+            setStatus("הנתונים נטענו בהצלחה", "#22c55e");
+        }
+
+        function renderChart(history) {
+            if (currentChart) {
+                currentChart.destroy();
+            }
+
+            if (!history || history.length === 0) return;
+
+            const labels = history.map(h => h.date);
+            const prices = history.map(h => h.close);
+            
+            const sma20 = [];
+            for (let i = 0; i < prices.length; i++) {
+                if (i < 19) {
+                    sma20.push(null);
+                } else {
+                    let sum = 0;
+                    for (let j = 0; j < 20; j++) {
+                        sum += prices[i - j];
+                    }
+                    sma20.push(sum / 20);
+                }
+            }
+
+            const ctx = document.getElementById('priceChart').getContext('2d');
+            Chart.defaults.color = '#94a3b8';
+            Chart.defaults.font.family = 'system-ui, -apple-system, sans-serif';
+
+            currentChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        {
+                            label: 'מחיר סגירה',
+                            data: prices,
+                            borderColor: '#3b82f6',
+                            backgroundColor: '#3b82f6',
+                            borderWidth: 2,
+                            pointRadius: 0,
+                            pointHitRadius: 10,
+                            tension: 0.1
+                        },
+                        {
+                            label: 'ממוצע נע 20',
+                            data: sma20,
+                            borderColor: '#f59e0b',
+                            backgroundColor: '#f59e0b',
+                            borderWidth: 2,
+                            borderDash: [5, 5],
+                            pointRadius: 0,
+                            pointHitRadius: 10,
+                            tension: 0.1
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: {
+                        mode: 'index',
+                        intersect: false,
+                    },
+                    scales: {
+                        x: {
+                            grid: {
+                                color: '#334155'
+                            }
+                        },
+                        y: {
+                            grid: {
+                                color: '#334155'
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            position: 'top',
+                            labels: {
+                                color: '#f8fafc'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        async function exportCsv() {
+            const symbol = document.getElementById('symbolInput').value.trim().toUpperCase();
+            
+            if (!GAS_URL) {
+                alert("שגיאה: יש להזין את כתובת ה-GAS בתוך הקובץ. ראו הוראות בקובץ 2.");
+                return;
+            }
+            
+            if (!symbol) {
+                setStatus("הזינו סמל מניה לפני ייצוא", "#f97316");
+                return;
+            }
+
+            setStatus("מכין קובץ CSV...", "#3b82f6");
+
+            try {
+                const res = await fetch(`${GAS_URL}?symbol=${symbol}&action=csv`);
+                const text = await res.text();
+                
+                const blob = new Blob([text], {type: "text/csv;charset=utf-8;"});
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = `${symbol}_analysis.csv`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+
+                setStatus("קובץ CSV הורד בהצלחה ✓", "#22c55e");
+            } catch (e) {
+                showError("שגיאה בייצוא CSV — " + e.message);
+            }
+        }
+
+        document.getElementById('analyzeBtn').addEventListener('click', analyze);
+        document.getElementById('csvBtn').addEventListener('click', exportCsv);
+        document.getElementById('symbolInput').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') analyze();
+        });
+    </script>
+</body>
+</html>
